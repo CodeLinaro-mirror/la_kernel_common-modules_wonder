@@ -388,7 +388,10 @@ struct wondertap_capability {
 			u32 nan_coexist: 1;
 			/* @brief Ranging coexistence is supported. */
 			u32 ranging_coexist: 1;
-			/* @brief A-MSDU aggregation is supported. */
+			/*
+			 * @brief FW/HW can build A-MSDU itself. Transmitting
+			 * host-built A-MSDU frames as-is is always required.
+			 */
 			u32 amsdu_aggregation: 1;
 			/* @brief A-MPDU aggregation is supported. */
 			u32 ampdu_aggregation: 1;
@@ -541,6 +544,9 @@ struct wondertap_init_params {
 
 	/**
 	 * @brief Aggregation feature control
+	 *
+	 * amsdu_enable: FW/HW builds A-MSDU. Only set when amsdu_aggregation
+	 * is supported; Wonder then does not build A-MSDU in mac80211.
 	 */
 	u8 amsdu_enable: 1;
 	u8 ampdu_enable: 1;
