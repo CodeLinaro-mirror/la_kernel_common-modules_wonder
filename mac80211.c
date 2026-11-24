@@ -788,6 +788,7 @@ static int wonder_start(struct ieee80211_hw *hw)
 	struct wondertap_data *wondertap = wonder->wondertap_data;
 	struct wondertap_init_params *init_params = &wondertap->init_params;
 	const char *pdev_name = physical_name;
+	bool amsdu_enable;
 	int ret;
 
 	/* This should turn on the hardware and frame reception. */
@@ -800,10 +801,15 @@ static int wonder_start(struct ieee80211_hw *hw)
 	pr_debug("wondertap version: %u\n", wondertap->cap.version);
 	pr_debug("wondertap capabilities: 0x%X\n", wondertap->cap.raw_bits);
 
-	/* AMSDU logic */
+	/*
+	 * AMSDU logic: build A-MSDU in only one layer. Prefer the WLAN FW/HW
+	 * when it supports A-MSDU aggregation, otherwise build it in mac80211.
+	 * Snapshot wonder->amsdu_enable once so concurrent debugfs writes
+	 * cannot cause init_params and amsdu_mac80211_active to diverge.
+	 */
+	amsdu_enable = READ_ONCE(wonder->amsdu_enable);
 	init_params->amsdu_enable =
-		wonder->amsdu_enable && wondertap->cap.bits.amsdu_aggregation;
-	wonder->amsdu_enable = init_params->amsdu_enable;
+		amsdu_enable && wondertap->cap.bits.amsdu_aggregation;
 
 	/* Channel Hopping logic */
 	init_params->channel_hopping_enable =
@@ -865,6 +871,9 @@ static int wonder_start(struct ieee80211_hw *hw)
 		goto WONDER_PREPARATION_ERROR;
 	}
 
+	WRITE_ONCE(wonder->amsdu_mac80211_active,
+		   amsdu_enable && !wondertap->cap.bits.amsdu_aggregation);
+
 	return 0;
 
 WONDER_PREPARATION_ERROR:
@@ -876,6 +885,8 @@ static void wonder_stop(struct ieee80211_hw *hw, bool suspended)
 {
 	struct wonder_data *wonder = hw->priv;
 	/* This should turn off the hardware. */
+	WRITE_ONCE(wonder->amsdu_mac80211_active, false);
+	cancel_delayed_work_sync(&wonder->tx_work);
 	wonder_rx_reset(wonder);
 	wonder_pdev_put(wonder);
 	wondertap_deinit(wonder->wondertap_data);
@@ -962,7 +973,7 @@ static void wonder_wake_tx_queue(struct ieee80211_hw *hw,
 		txq->ac, frame_count, byte_count);
 	}
 	/* Aggregation Logic: Wait for more packets if size is small */
-	if (wonder->amsdu_enable) {
+	if (READ_ONCE(wonder->amsdu_mac80211_active)) {
 		if (byte_count > wonder->amsdu_threshold) {
 			queue_delayed_work(wonder->workqueue, &wonder->tx_work, 0);
 		} else {
@@ -1097,7 +1108,7 @@ static bool wonder_amsdu_sanity(struct ieee80211_hw *hw,
 
 	if (IS_ENABLED(CONFIG_ANDROID_WONDER_TX_DEBUG))
 		pr_debug("TX AMSDU sanity check.\n");
-	return wonder->amsdu_enable;
+	return READ_ONCE(wonder->amsdu_mac80211_active);
 }
 
 static int wonder_ampdu_action(struct ieee80211_hw *hw,
@@ -1356,6 +1367,7 @@ void *wonder_mac80211_init(struct device *dev, struct wondertap_data *wondertap)
 
 	wonder->ampdu_enable = false;
 	wonder->amsdu_enable = true;
+	wonder->amsdu_mac80211_active = false;
 	wonder->channel_hopping_enable = false;
 	wonder->ra_enable = false;
 	wonder->perf_mode = WONDER_PERF_MODE_OFF;

@@ -65,7 +65,13 @@ struct wonder_data {
 	enum nl80211_iftype iftype;
 	unsigned int config_filters;
 	bool ampdu_enable;
+	/* A-MSDU requested by userspace; applied on the next wonder_start(). */
 	bool amsdu_enable;
+	/*
+	 * A-MSDU built by mac80211 in Wonder; resolved in wonder_start().
+	 * Does not cover A-MSDU built by the Mosey daemon in userspace.
+	 */
+	bool amsdu_mac80211_active;
 	bool channel_hopping_enable;
 	bool ra_enable;
 	u8 perf_mode;
