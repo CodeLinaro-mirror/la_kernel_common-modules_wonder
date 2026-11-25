@@ -385,9 +385,7 @@ static int wonder_vendor_cmd_set_tx_rate_test(struct wiphy *wiphy,
 	pr_debug("Apply TX rate: max_preamble=%u, max_bw=%u, max_nss=%u, max_mcs=%u\n",
 		tx_rate_params.max_preamble, tx_rate_params.max_bw, tx_rate_params.max_nss,
 		tx_rate_params.max_mcs);
-	wondertap_set_tx_rate_mask(wonder->wondertap_data, &tx_rate_params);
-
-	return 0;
+	return wondertap_set_tx_rate_mask(wonder->wondertap_data, &tx_rate_params);
 }
 
 static int wonder_vendor_cmd_set_reg(struct wiphy *wiphy,
@@ -428,8 +426,11 @@ static int wonder_vendor_cmd_get_if_mac_addr(struct wiphy *wiphy,
 	struct wonder_data *wonder = hw->priv;
 	struct sk_buff *skb;
 	u8 mac_addr[ETH_ALEN];
+	int ret;
 
-	wondertap_get_interface_mac_address(wonder->wondertap_data, &mac_addr);
+	ret = wondertap_get_interface_mac_address(wonder->wondertap_data, &mac_addr);
+	if (ret)
+		return ret;
 
 	pr_debug("Handling GET_MAC. Found MAC: %02X:XX:XX:XX:XX:%02X\n",
 		mac_addr[0], mac_addr[5]);
@@ -560,6 +561,7 @@ static int wonder_vendor_cmd_set_channel_schedule_req(struct wiphy *wiphy,
 	struct nlattr *nla;
 	int rem;
 	int i = 0;
+	int ret;
 
 	if (nla_parse(tb, WONDER_VEN_ATTR_CHANNEL_SCHEDULE_MAX, data, data_len,
 		      NULL, NULL) < 0) {
@@ -579,7 +581,6 @@ static int wonder_vendor_cmd_set_channel_schedule_req(struct wiphy *wiphy,
 		struct wondertap_capability cap;
 		u32 tsf_offset_us;
 		u32 mac_tsf;
-		int ret;
 
 		ret = wondertap_get_capabilities(wonder->wondertap_data, &cap);
 		if (ret) {
@@ -653,10 +654,10 @@ static int wonder_vendor_cmd_set_channel_schedule_req(struct wiphy *wiphy,
 		}
 	}
 
-	wondertap_channel_schedule_request(wonder->wondertap_data, &params);
+	ret = wondertap_channel_schedule_request(wonder->wondertap_data, &params);
 
 	kfree(params.channel_list);
-	return 0;
+	return ret;
 }
 
 static int wonder_vendor_cmd_get_mac_tsf(struct wiphy *wiphy,
@@ -910,8 +911,7 @@ static int wonder_vendor_cmd_set_station_info(struct wiphy *wiphy,
 	pr_debug("SET_STATION_INFO: action=%u, mac=%pM, aid=%u, cap_mask=0x%x\n",
 		    action, sta_info.mac, sta_info.aid, sta_info.capability_mask);
 
-	wondertap_set_station_info(wonder->wondertap_data, action, &sta_info);
-	return 0;
+	return wondertap_set_station_info(wonder->wondertap_data, action, &sta_info);
 }
 
 static int wonder_vendor_cmd_set_features(struct wiphy *wiphy,
