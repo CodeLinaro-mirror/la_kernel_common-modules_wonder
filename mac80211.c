@@ -923,6 +923,7 @@ static void wonder_handle_tx_queue(struct ieee80211_hw *hw,
 	struct sk_buff *skb;
 	struct ieee80211_tx_control control;
 
+	rcu_read_lock();
 	ieee80211_txq_schedule_start(hw, ac);
 	while ((queue = ieee80211_next_txq(hw, ac))) {
 		memset(&control, 0, sizeof(control));
@@ -937,6 +938,7 @@ static void wonder_handle_tx_queue(struct ieee80211_hw *hw,
 		ieee80211_return_txq(hw, queue, false);
 	}
 	ieee80211_txq_schedule_end(hw, ac);
+	rcu_read_unlock();
 	return;
 }
 
