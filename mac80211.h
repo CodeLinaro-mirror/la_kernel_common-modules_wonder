@@ -23,7 +23,11 @@ void wonder_mac80211_exit(struct wonder_data *wonder);
 int wonder_debugfs_init(struct wonder_data *wonder);
 void wonder_debugfs_exit(struct wonder_data *wonder);
 #else
-static inline int wonder_debugfs_init(struct wonder_data *wonder) {}
+static inline int wonder_debugfs_init(struct wonder_data *wonder)
+{
+	return 0;
+}
+
 static inline void wonder_debugfs_exit(struct wonder_data *wonder) {}
 #endif
 int wonder_features_init(struct wonder_data *wonder);

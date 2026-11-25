@@ -648,9 +648,15 @@ int wonder_debugfs_init(struct wonder_data *wonder)
 
 void wonder_debugfs_exit(struct wonder_data *wonder)
 {
+	debugfs_lookup_and_remove("wonder", NULL);
 	if (wonder) {
+		if (wonder->wondertap_data) {
+			mutex_lock(&wonder->wondertap_data->lock);
+			wonder->channel_status_report_interval = 0;
+			wonder->channel_schedule_request_interval = 0;
+			mutex_unlock(&wonder->wondertap_data->lock);
+		}
 		cancel_delayed_work_sync(&wonder->channel_status_report_work);
 		cancel_delayed_work_sync(&wonder->channel_schedule_request_work);
 	}
-	debugfs_lookup_and_remove("wonder", NULL);
 }
