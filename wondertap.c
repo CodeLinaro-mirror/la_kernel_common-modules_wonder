@@ -214,8 +214,6 @@ int wondertap_set_freq(struct wondertap_data *wondertap,
 	int ret = -EOPNOTSUPP;
 
 	mutex_lock(&wondertap->lock);
-	wondertap->cached_freq = *params;
-	wondertap->cache_flags |= WONDERTAP_CACHE_FREQ_SET;
 	if (wondertap_is_up(wondertap)) {
 		if (wondertap->wonder_ops && wondertap->wonder_ops->set_freq) {
 			ret = wondertap->wonder_ops->set_freq(wondertap->vendor_handle, params);
@@ -226,6 +224,11 @@ int wondertap_set_freq(struct wondertap_data *wondertap,
 	} else {
 		pr_warn("wondertap is not active; caching incoming channel settings.\n");
 		ret = 0;
+	}
+
+	if (!ret) {
+		wondertap->cached_freq = *params;
+		wondertap->cache_flags |= WONDERTAP_CACHE_FREQ_SET;
 	}
 
 	mutex_unlock(&wondertap->lock);
@@ -261,8 +264,6 @@ int wondertap_set_fixed_tx_rate(struct wondertap_data *wondertap,
 	int ret = -EOPNOTSUPP;
 
 	mutex_lock(&wondertap->lock);
-	wondertap->cached_tx_rate = *params;
-	wondertap->cache_flags |= WONDERTAP_CACHE_TX_RATE_SET;
 	if (wondertap_is_up(wondertap)) {
 		if (wondertap->wonder_ops && wondertap->wonder_ops->set_fixed_tx_rate) {
 			ret = wondertap->wonder_ops->set_fixed_tx_rate(wondertap->vendor_handle,
@@ -276,6 +277,11 @@ int wondertap_set_fixed_tx_rate(struct wondertap_data *wondertap,
 		ret = 0;
 	}
 
+	if (!ret) {
+		wondertap->cached_tx_rate = *params;
+		wondertap->cache_flags |= WONDERTAP_CACHE_TX_RATE_SET;
+	}
+
 	mutex_unlock(&wondertap->lock);
 	return ret;
 }
@@ -286,12 +292,6 @@ int wondertap_set_tx_rate_mask(struct wondertap_data *wondertap,
 	int ret = -EOPNOTSUPP;
 
 	mutex_lock(&wondertap->lock);
-	wondertap->cached_tx_rate.preamble = params->max_preamble;
-	wondertap->cached_tx_rate.mcs = params->max_mcs;
-	wondertap->cached_tx_rate.bw = params->max_bw;
-	wondertap->cached_tx_rate.nss = params->max_nss;
-	wondertap->cached_tx_rate.gi = WONDERTAP_RATE_GI_DEFAULT;
-	wondertap->cache_flags |= WONDERTAP_CACHE_TX_RATE_SET;
 	if (wondertap_is_up(wondertap)) {
 		if (wondertap->wonder_ops && wondertap->wonder_ops->set_tx_rate_mask) {
 			ret = wondertap->wonder_ops->set_tx_rate_mask(wondertap->vendor_handle,
@@ -303,6 +303,15 @@ int wondertap_set_tx_rate_mask(struct wondertap_data *wondertap,
 	} else {
 		pr_warn("wondertap is not active; caching incoming TX rate settings.\n");
 		ret = 0;
+	}
+
+	if (!ret) {
+		wondertap->cached_tx_rate.preamble = params->max_preamble;
+		wondertap->cached_tx_rate.mcs = params->max_mcs;
+		wondertap->cached_tx_rate.bw = params->max_bw;
+		wondertap->cached_tx_rate.nss = params->max_nss;
+		wondertap->cached_tx_rate.gi = WONDERTAP_RATE_GI_DEFAULT;
+		wondertap->cache_flags |= WONDERTAP_CACHE_TX_RATE_SET;
 	}
 
 	mutex_unlock(&wondertap->lock);
@@ -373,6 +382,7 @@ int wondertap_channel_schedule_request(struct wondertap_data *wondertap,
 				       const struct channel_schedule_request *request)
 {
 	struct channel_schedule_request *cached_schedule = &wondertap->cached_channel_schedule;
+	struct wondertap_channel_list_params *new_list = NULL;
 	int i;
 	int ret = 0;
 	size_t list_size;
@@ -381,30 +391,18 @@ int wondertap_channel_schedule_request(struct wondertap_data *wondertap,
 
 	list_size = request->channel_list_len *
 			sizeof(struct wondertap_channel_list_params);
-
-	if (cached_schedule->channel_list_len != request->channel_list_len) {
-		kfree(cached_schedule->channel_list);
-		cached_schedule->channel_list = NULL;
-
-		if (request->channel_list_len > 0) {
-			cached_schedule->channel_list = kmalloc(list_size, GFP_KERNEL);
-			if (!cached_schedule->channel_list) {
-				pr_err("Failed to allocate memory for channel list\n");
-				cached_schedule->channel_list_len = 0;
-				ret = -ENOMEM;
-				goto out_unlock;
-			}
+	if (request->channel_list_len > 0) {
+		if (!request->channel_list) {
+			ret = -EINVAL;
+			goto out_unlock;
 		}
+		new_list = kmalloc(list_size, GFP_KERNEL);
+		if (!new_list) {
+			ret = -ENOMEM;
+			goto out_unlock;
+		}
+		memcpy(new_list, request->channel_list, list_size);
 	}
-
-	cached_schedule->channel_list_len = request->channel_list_len;
-	cached_schedule->next_channel_index = request->next_channel_index;
-	cached_schedule->dwell_time_tu = request->dwell_time_tu;
-	cached_schedule->target_switch_time_tsf =
-		request->target_switch_time_tsf;
-
-	if (request->channel_list && request->channel_list_len > 0)
-		memcpy(cached_schedule->channel_list, request->channel_list, list_size);
 
 	if (wondertap_is_up(wondertap)) {
 		if (request->channel_list_len > 0) {
@@ -417,12 +415,24 @@ int wondertap_channel_schedule_request(struct wondertap_data *wondertap,
 				pr_err("Vendor ops 'channel_schedule_request' not implemented\n");
 				ret = -EOPNOTSUPP;
 			}
+			if (ret) {
+				kfree(new_list);
+				goto out_unlock;
+			}
 		} else {
 			pr_warn("Channel list is empty. Skip sending cached schedule to vendor\n");
 		}
 	} else {
 		pr_warn("wondertap is inactive, caching incoming schedule settings.\n");
 	}
+
+	kfree(cached_schedule->channel_list);
+	cached_schedule->channel_list = new_list;
+	cached_schedule->channel_list_len = request->channel_list_len;
+	cached_schedule->next_channel_index = request->next_channel_index;
+	cached_schedule->dwell_time_tu = request->dwell_time_tu;
+	cached_schedule->target_switch_time_tsf =
+		request->target_switch_time_tsf;
 
 	pr_debug("========== [ Channel Schedule Request ] ==========\n");
 	pr_debug("    List Len: %u\n", cached_schedule->channel_list_len);
