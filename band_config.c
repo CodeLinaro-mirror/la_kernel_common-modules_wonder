@@ -44,9 +44,8 @@ static const struct ieee80211_sband_iftype_data wonder_sband_iftype_data_2ghz[] 
 				.mac_cap_info[0] = IEEE80211_HE_MAC_CAP0_TWT_RES,
 				.mac_cap_info[1] = 0,
 
-				/* PHY Capabilities: Supports 20MHz and 40MHz */
-				.phy_cap_info[0] =
-					IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_40MHZ_IN_2G,
+				/* PHY Capabilities: Supports 20MHz only */
+				.phy_cap_info[0] = 0,
 				.phy_cap_info[1] = 0,
 			},
 		},
@@ -61,8 +60,7 @@ struct ieee80211_supported_band wonder_band_2ghz = {
 	.n_bitrates = ARRAY_SIZE(wonder_rates_2ghz),
 	/* HT (802.11n) Capabilities */
 	.ht_cap.ht_supported = true,
-	.ht_cap.cap = IEEE80211_HT_CAP_SUP_WIDTH_20_40 |
-			IEEE80211_HT_CAP_SM_PS |
+	.ht_cap.cap = IEEE80211_HT_CAP_SM_PS |
 			IEEE80211_HT_CAP_SGI_20 |
 			IEEE80211_HT_CAP_MAX_AMSDU,
 	.ht_cap.ampdu_factor = IEEE80211_HT_MAX_AMPDU_64K,

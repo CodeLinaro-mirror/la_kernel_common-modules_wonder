@@ -625,6 +625,8 @@ int wonder_debugfs_init(struct wonder_data *wonder)
 			    wonder, &wonder_stats_fops);
 	debugfs_create_bool("amsdu_enable", 0644, wonder_debugfs_root,
 			    &wonder->amsdu_enable);
+	debugfs_create_bool("amsdu_mac80211_active", 0444, wonder_debugfs_root,
+			    &wonder->amsdu_mac80211_active);
 	debugfs_create_bool("ampdu_enable", 0644, wonder_debugfs_root,
 			    &wonder->ampdu_enable);
 	debugfs_create_bool("channel_hopping_enable", 0644, wonder_debugfs_root,
